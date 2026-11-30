@@ -12,7 +12,11 @@ p.on('console',m=>{if(['warning','error'].includes(m.type()))console.log(m.type(
 p.on('request',r=>{if(r.url().startsWith('http'))external.push(r.url());});
 async function load(q=''){await p.goto(entry+q,{waitUntil:'load'});await p.locator('html[data-viewer]').waitFor({timeout:45000});assert.equal(await p.locator('html').getAttribute('data-viewer'),'ready');}
 const save=process.argv.includes('--save');
-const browserOptions=['#scenePanel','.stage-tools','#walkControls','.view-labels'];
+const browserOptions=['#scenePanel','#stageDock','#walkControls','.view-labels'];
+const dockButton=async name=>{
+  if(await p.locator('#stageGrip').isVisible())await p.locator('#stageGrip').hover({force:true});
+  await p.getByRole('button',{name}).click();
+};
 async function immersiveStage(){
   const stage=p.locator('#stage');
   for(const selector of browserOptions)assert.equal(await p.locator(selector).isVisible(),false,selector);
@@ -68,9 +72,9 @@ try{
     const audio=document.querySelector('#backgroundMusic');
     return !audio.paused&&!audio.seeking&&audio.currentTime<1;
   });
-  await p.getByRole('button',{name:'暂停音乐'}).click();
+  await dockButton('暂停音乐');
   assert.equal(await p.locator('#backgroundMusic').evaluate(audio=>audio.paused),true);
-  await p.getByRole('button',{name:'场景设置'}).click();
+  await dockButton('场景设置');
   assert.equal(await p.locator('#backgroundMusic').evaluate(audio=>audio.paused),true);
   assert.equal(await p.locator('.tab').count(),4);
   assert.equal(await p.locator('.room').count(),8);
@@ -168,7 +172,7 @@ try{
   await p.setViewportSize({width:1470,height:1000});
   await p.locator('#viewOptions summary').click();
   await rendered(()=>p.getByRole('button',{name:'四视图同屏'}).click());
-  await rendered(()=>p.getByRole('button',{name:'全屏展示'}).click());
+  await rendered(()=>dockButton('全屏展示'));
   const viewer=p.locator('#viewer');
   assert.equal(await viewer.getAttribute('data-expanded'),'true');
   assert.equal(await p.evaluate(()=>document.fullscreenElement?.id),'viewer');
@@ -180,9 +184,9 @@ try{
   assert.equal(await viewer.getAttribute('data-expanded'),'false');
   assert.equal(await p.evaluate(()=>document.fullscreenElement),null);
   assert.equal(await p.locator('#tabs').isVisible(),false);
-  await p.getByRole('button',{name:'场景设置'}).click();
+  await dockButton('场景设置');
   await rendered(()=>p.getByRole('button',{name:'正面剖视'}).click());
-  await rendered(()=>p.getByRole('button',{name:'全屏展示'}).click());
+  await rendered(()=>dockButton('全屏展示'));
   await immersiveStage();
   const fullCanvas=await stage.boundingBox();
   const wheelOnScene=async delta=>{
@@ -222,7 +226,7 @@ try{
   assert.equal(await stage.getAttribute('data-walking'),'true','Escape leaves the camera in the scene');
   await rendered(()=>p.getByRole('combobox',{name:'快速前往楼层'}).selectOption('1'));
   assert.equal(await p.locator('#walkPlace').innerText(),'二楼');
-  await rendered(()=>p.getByRole('button',{name:'全屏展示'}).click());
+  await rendered(()=>dockButton('全屏展示'));
   await immersiveStage();
   await p.keyboard.press('e');
   await p.waitForFunction(()=>document.querySelector('#walkPlace').textContent==='三楼',undefined,{timeout:50000});
@@ -237,7 +241,7 @@ try{
 
   await p.setViewportSize({width:390,height:844});
   await p.evaluate(()=>{document.querySelector('#viewer').requestFullscreen=undefined;});
-  await rendered(()=>p.getByRole('button',{name:'全屏展示'}).click());
+  await rendered(()=>dockButton('全屏展示'));
   assert.ok(await viewer.evaluate(el=>el.classList.contains('viewport-fullscreen')));
   await immersiveStage();
   assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);

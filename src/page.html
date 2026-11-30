@@ -33,20 +33,23 @@
         </select>
       </div>
     </div>
-    <div class="stage-tools" id="stageTools" role="group" aria-label="观看控制">
-      <button id="tourSwitch" class="tour-tool" type="button" aria-pressed="false" aria-label="自动导览" title="自动导览 · T">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7z"/></svg><span>导览</span>
-      </button>
-      <button id="tourPause" class="pause-tool" type="button" hidden>暂停</button>
-      <button id="musicSwitch" type="button" aria-label="开启音乐" aria-pressed="false" title="开启音乐">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="sound-on" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path class="sound-off" d="m16 9 5 6m0-6-5 6"/></svg>
-      </button>
-      <button id="settingsSwitch" type="button" aria-label="场景设置" title="场景设置" aria-expanded="false" aria-controls="scenePanel">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h9m4 0h3M9 4v6m8 4v6"/></svg>
-      </button>
-      <button id="fullscreen" type="button" aria-label="全屏展示" title="全屏展示 · Esc 退出">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
-      </button>
+    <div class="stage-dock" id="stageDock" data-tucked="false">
+      <div class="stage-tools" id="stageTools" role="group" aria-label="观看控制">
+        <button id="tourSwitch" class="tour-tool" type="button" aria-pressed="false" aria-label="自动导览" title="自动导览 · T">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 11 7-11 7z"/></svg><span>导览</span>
+        </button>
+        <button id="tourPause" class="pause-tool" type="button" hidden>暂停</button>
+        <button id="musicSwitch" type="button" aria-label="开启音乐" aria-pressed="false" title="开启音乐">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 5 6 9H3v6h3l5 4z"/><path class="sound-on" d="M15 9a4 4 0 0 1 0 6m3-9a8 8 0 0 1 0 12"/><path class="sound-off" d="m16 9 5 6m0-6-5 6"/></svg>
+        </button>
+        <button id="settingsSwitch" type="button" aria-label="场景设置" title="场景设置" aria-expanded="false" aria-controls="scenePanel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h5m4 0h7M4 17h9m4 0h3M9 4v6m8 4v6"/></svg>
+        </button>
+        <button id="fullscreen" type="button" aria-label="全屏展示" title="全屏展示 · Esc 退出">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m11-5v5h-5"/></svg>
+        </button>
+      </div>
+      <button class="stage-grip" id="stageGrip" type="button" aria-label="展开底部控件" aria-controls="stageTools" hidden></button>
     </div>
     <section class="scene-panel" id="scenePanel" aria-label="场景设置" hidden>
       <div class="snow-controls">

@@ -614,9 +614,39 @@ sync();
 const viewer=el('viewer');
 const fullscreenButton=el('fullscreen');
 const scenePanel=el('scenePanel'), settingsButton=el('settingsSwitch');
+const stageDock=el('stageDock'), stageTools=el('stageTools'), stageGrip=el('stageGrip');
+let dockTimer,dockHovered=false;
+function showDock(){
+  if(capture)return;
+  clearTimeout(dockTimer);
+  stageDock.dataset.tucked='false';
+  stageTools.inert=false;
+  stageGrip.hidden=true;
+  dockTimer=setTimeout(()=>{
+    if(!scenePanel.hidden||dockHovered||stageTools.querySelector(':focus-visible'))return;
+    stageDock.dataset.tucked='true';
+    stageTools.inert=true;
+    stageGrip.hidden=false;
+  },10000);
+}
+for(const type of ['pointerenter','pointerleave']){
+  stageDock.addEventListener(type,event=>{
+    if(event.pointerType!=='mouse')return;
+    dockHovered=type==='pointerenter';
+    showDock();
+  });
+}
+stageDock.addEventListener('focusout',event=>{
+  if(stageDock.dataset.tucked==='false'&&!stageDock.contains(event.relatedTarget))showDock();
+});
+stageGrip.addEventListener('click',()=>{
+  showDock();
+  el('tourSwitch').focus({preventScroll:true});
+});
 function setSettingsOpen(open){
   scenePanel.hidden=!open;
   settingsButton.setAttribute('aria-expanded',String(open));
+  if(!open&&viewer.dataset.expanded!=='true')showDock();
 }
 settingsButton.addEventListener('click',()=>setSettingsOpen(scenePanel.hidden));
 document.addEventListener('pointerdown',event=>{
@@ -667,6 +697,7 @@ function syncFullscreen(){
   viewer.dataset.expanded=String(expanded);
   if(expanded!==wasExpanded)dirty=true;
   if(expanded)setSettingsOpen(false);
+  else if(wasExpanded)showDock();
   if(wasExpanded&&!expanded)stopTour();
   if(expanded||wasExpanded)canvas.focus({preventScroll:true});
 }
@@ -935,6 +966,7 @@ function start(){
     }
   }});
   resize();sync();reset();draw(capture?7.4:performance.now()*.001);dirty=false;
+  showDock();
   new ResizeObserver(resize).observe(stage);
   requestAnimationFrame(animate);
 }
