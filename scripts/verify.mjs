@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import assert from 'node:assert/strict';
 const entry=new URL('../index.html',import.meta.url).href;
 const chrome=process.env.CHROME_PATH;
-const browser=await chromium.launch({headless:true,channel:chrome?undefined:'chrome',executablePath:chrome,args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+const browser=await chromium.launch({headless:true,channel:chrome?undefined:'chrome',executablePath:chrome});
 const errors=[], external=[];
 const ctx=await browser.newContext({viewport:{width:1500,height:1020},deviceScaleFactor:1,reducedMotion:'reduce',offline:true});
 const p=await ctx.newPage();
@@ -12,7 +12,7 @@ p.on('console',m=>{if(['warning','error'].includes(m.type()))console.log(m.type(
 p.on('request',r=>{if(r.url().startsWith('http'))external.push(r.url());});
 async function load(q=''){await p.goto(entry+q,{waitUntil:'load'});await p.locator('html[data-viewer]').waitFor({timeout:45000});assert.equal(await p.locator('html').getAttribute('data-viewer'),'ready');}
 const save=process.argv.includes('--save');
-const browserOptions=['.scene-options','#tabs','.viewer-foot','.stage-tools','#walkControls','.view-labels'];
+const browserOptions=['#scenePanel','.stage-tools','#walkControls','.view-labels'];
 async function immersiveStage(){
   const stage=p.locator('#stage');
   for(const selector of browserOptions)assert.equal(await p.locator(selector).isVisible(),false,selector);
@@ -48,6 +48,8 @@ try{
   await p.screenshot({path:'.audit/desktop.png'});
   const stage=p.locator('#stage');
   const orbit=await stage.boundingBox();
+  assert.equal(await p.locator('#scenePanel').isVisible(),false);
+  assert.deepEqual([orbit.width,orbit.height],[1470,1000]);
   const front=await p.locator('#canvas').screenshot();
   await rendered(async()=>{
     await p.mouse.move(orbit.x+orbit.width*.53,orbit.y+orbit.height*.50);
@@ -57,8 +59,24 @@ try{
   });
   const turned=await p.locator('#canvas').screenshot();
   assert.ok(!front.equals(turned),'dragging changes the rendered angle');
+  await p.waitForFunction(()=>{
+    const audio=document.querySelector('#backgroundMusic');
+    return audio.loop&&!audio.paused&&audio.currentTime>0;
+  });
+  await p.locator('#backgroundMusic').evaluate(audio=>{audio.currentTime=audio.duration-.14;});
+  await p.waitForFunction(()=>{
+    const audio=document.querySelector('#backgroundMusic');
+    return !audio.paused&&!audio.seeking&&audio.currentTime<1;
+  });
+  await p.getByRole('button',{name:'暂停音乐'}).click();
+  assert.equal(await p.locator('#backgroundMusic').evaluate(audio=>audio.paused),true);
+  await p.getByRole('button',{name:'场景设置'}).click();
+  assert.equal(await p.locator('#backgroundMusic').evaluate(audio=>audio.paused),true);
   assert.equal(await p.locator('.tab').count(),4);
   assert.equal(await p.locator('.room').count(),8);
+  assert.equal(await p.locator('.room:visible').count(),0);
+  await p.locator('#viewOptions summary').click();
+  await p.locator('#roomOptions summary').click();
   const fingerprints=[];
   for(const tab of await p.locator('.tab').all()){
     await rendered(()=>tab.click());
@@ -74,7 +92,12 @@ try{
   await p.screenshot({path:'.audit/fish.png'});
   await rendered(()=>p.getByRole('button',{name:'复位视角'}).click());
   assert.equal(await p.locator('#caption').innerText(),'正面剖视');
+  const snowAmount=p.getByRole('slider',{name:'雪量'});
+  assert.equal(await snowAmount.inputValue(),'0');
   await p.getByRole('button',{name:'开启落雪'}).click();
+  assert.equal(await snowAmount.inputValue(),'120');
+  await rendered(()=>snowAmount.press('End'));
+  assert.equal(await p.locator('#snowValue').textContent(),'160%');
   assert.equal(await p.locator('#snowSwitch').getAttribute('aria-pressed'),'true');
   await p.locator('.foreground-snow:visible').waitFor();
   const elapsedFrames=await p.evaluate(async()=>{
@@ -138,9 +161,12 @@ try{
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
   await rendered(()=>globe.click());
   assert.ok(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+  await p.locator('#viewOptions summary').click();
+  await p.locator('#roomOptions summary').click();
   await p.screenshot({path:'.audit/mobile.png'});
 
   await p.setViewportSize({width:1470,height:1000});
+  await p.locator('#viewOptions summary').click();
   await rendered(()=>p.getByRole('button',{name:'四视图同屏'}).click());
   await rendered(()=>p.getByRole('button',{name:'全屏展示'}).click());
   const viewer=p.locator('#viewer');
@@ -153,7 +179,8 @@ try{
   await rendered(()=>p.keyboard.press('Escape'));
   assert.equal(await viewer.getAttribute('data-expanded'),'false');
   assert.equal(await p.evaluate(()=>document.fullscreenElement),null);
-  assert.equal(await p.locator('#tabs').isVisible(),true);
+  assert.equal(await p.locator('#tabs').isVisible(),false);
+  await p.getByRole('button',{name:'场景设置'}).click();
   await rendered(()=>p.getByRole('button',{name:'正面剖视'}).click());
   await rendered(()=>p.getByRole('button',{name:'全屏展示'}).click());
   await immersiveStage();
@@ -218,5 +245,5 @@ try{
   assert.equal(await viewer.getAttribute('data-expanded'),'false');
 
   assert.deepEqual(errors,[]);assert.deepEqual(external,[]);
-  console.log('Offline file loaded; tested all 4 cameras, dragging, quad view, room focus, reset, snowfall without idle 3D redraws, globe outside/inside, daylight combinations, 390px layout, browser fullscreen, continuous wheel entry and exit, first-person navigation and stairs, and viewport fallback.');
+  console.log('Verified offline playback and looping music, the compact settings panel, adjustable snowfall, all 4 views, daylight, narrow layout, fullscreen, continuous globe entry, walking and stairs.');
 }finally{await browser.close();}

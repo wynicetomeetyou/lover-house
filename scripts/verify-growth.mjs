@@ -16,6 +16,8 @@ try {
   const save = process.argv.includes('--save');
   if(save) await mkdir('.audit',{recursive:true});
   const screenshot = name => canvas.screenshot(save ? {path:`.audit/growth-${name}.png`} : {});
+  // Compare the scene independently of the controls, whose audio icon changes on first input.
+  const controlsHidden=await page.addStyleTag({content:'.stage-tools{visibility:hidden}'});
   await canvas.focus();
   const finished = await screenshot('finished');
   const beatTimes = page.evaluate(() => new Promise(resolve => {
@@ -47,6 +49,8 @@ try {
   await phase('idle');
   assert.ok((await screenshot('restored')).equals(finished),'the house and idle composition are restored');
 
+  await controlsHidden.evaluate(style=>style.remove());
+  await page.click('#settingsSwitch');
   await page.click('#globeSwitch');
   await page.click('#fullscreen');
   await page.waitForSelector('#viewer[data-expanded=true]');
@@ -56,11 +60,13 @@ try {
   await phase('growing');
   await page.waitForTimeout(1250);
   await screenshot('day-globe');
-  assert.equal(await page.locator('.viewer-foot').isVisible(),false);
+  assert.equal(await page.locator('.stage-tools').isVisible(),false);
   await phase('idle');
   await page.keyboard.press('Escape');
   await page.waitForSelector('#viewer[data-expanded=false]');
 
+  await page.click('#settingsSwitch');
+  await page.click('#roomOptions summary');
   await page.locator('.room').filter({hasText:'绿色音乐室'}).click();
   await page.click('#walkSwitch');
   await page.waitForSelector('#stage[data-walking=true]');

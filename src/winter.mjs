@@ -5,6 +5,7 @@ import { globeSize } from './globe.mjs';
 import { H } from './layout.mjs';
 import { frontYardWeight,globeSnowHeight,landHeight } from './globe-yard-layout.mjs';
 import { buildPicketFence,treeLights } from './globe-garden.mjs';
+import { maxSnowAmount,snowCount } from './snow-density.mjs';
 const under=coat('#071021',.025);
 const snowTerrain=snowMaterial(true);
 function terrain(p,compact){
@@ -222,13 +223,15 @@ export function buildWalkPines(parent){
   return p;
 }
 export function snowfall(parent){
-  const r=rand(916),gardenCount=3040,positions=[],motion=[],nearFacade=[];
-  for(let i=0;i<gardenCount;i++){
+  const r=rand(916),gardenCount=3040,positions=[],motion=[],nearFacade=[],snowRank=[];
+  const gardenLimit=snowCount(gardenCount,maxSnowAmount);
+  for(let i=0;i<gardenLimit;i++){
     const angle=r()*Math.PI*2,range=Math.sqrt(r())*13.15;
     const mass=r();
     positions.push(Math.cos(angle)*range,r(),Math.sin(angle)*range);
     motion.push(.016+mass**1.42*.059+r()*.009,.44+mass*.88+r()*.30,r()*Math.PI*2,.21+r()*.52);
     nearFacade.push(0);
+    snowRank.push((i+1)*100/gardenCount);
   }
   // Concentrate extra snow just outside each elevation instead of throughout
   // the whole globe. The start positions leave room for the wind to sway.
@@ -241,30 +244,39 @@ export function snowfall(parent){
     {count:184,halfSpan:z*scale+.47,edge:halfWidth*scale,direction:-1,alongX:false},
   ];
   for(const {count,halfSpan,edge,direction,alongX} of elevations){
-    for(let i=0;i<count;i++){
+    const limit=snowCount(count,maxSnowAmount);
+    for(let i=0;i<limit;i++){
       const along=(windowRandom()*2-1)*halfSpan;
       const outside=direction*(edge+.27+windowRandom()**1.46*1.48);
       const mass=windowRandom();
       positions.push(alongX?along:outside,windowRandom(),alongX?outside:along);
       motion.push(.024+mass**1.42*.029,.40+mass*.73+windowRandom()*.22,windowRandom()*Math.PI*2,.60+windowRandom()*.31);
       nearFacade.push(alongX?1:2);
+      snowRank.push((i+1)*100/count);
     }
   }
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   g.setAttribute('particle',new T.Float32BufferAttribute(motion,4));
   g.setAttribute('nearFacade',new T.Float32BufferAttribute(nearFacade,1));
+  g.setAttribute('snowRank',new T.Float32BufferAttribute(snowRank,1));
   g.setDrawRange(0,gardenCount);
   const m=new T.ShaderMaterial({
-    transparent:true,depthWrite:false,uniforms:{time:{value:0},pixelScale:{value:1},perspectiveWeight:{value:0},compact:{value:0},centerY:{value:globeSize.centerY},radius:{value:globeSize.radius},modelScale:{value:scale},daylight:{value:0}},
+    transparent:true,depthWrite:false,uniforms:{time:{value:0},pixelScale:{value:1},perspectiveWeight:{value:0},compact:{value:0},centerY:{value:globeSize.centerY},radius:{value:globeSize.radius},modelScale:{value:scale},daylight:{value:0},snowAmount:{value:100}},
     vertexShader:`
-      uniform float time,pixelScale,perspectiveWeight,compact,centerY,radius,modelScale;
+      uniform float time,pixelScale,perspectiveWeight,compact,centerY,radius,modelScale,snowAmount;
       attribute vec4 particle;
       attribute float nearFacade;
+      attribute float snowRank;
       varying float vFade;
       varying float vFocus;
       varying float vDefinition;
       void main(){
+        if(snowRank>snowAmount+.025){
+          gl_Position=vec4(2.,2.,2.,1.);
+          gl_PointSize=1.;
+          return;
+        }
         float top=mix(15.2,12.5,compact);
         if(nearFacade>.5)top=${(ridge*scale+1.55).toFixed(3)};
         float progress=fract(position.y+time*particle.y/top);
@@ -317,10 +329,11 @@ export function snowfall(parent){
   o.frustumCulled=false;
   o.renderOrder=14;
   let windowSnow=false;
-  o.userData.setWindowSnow=enabled=>{
-    if(enabled===windowSnow)return;
-    windowSnow=enabled;
-    g.setDrawRange(0,enabled?nearFacade.length:gardenCount);
+  o.userData.setSnowAmount=(amount,withWindows)=>{
+    if(amount===m.uniforms.snowAmount.value&&withWindows===windowSnow)return;
+    windowSnow=withWindows;
+    m.uniforms.snowAmount.value=amount;
+    g.setDrawRange(0,withWindows?nearFacade.length:snowCount(gardenCount,amount));
   };
   parent.add(o);
   return o;

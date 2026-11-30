@@ -1,4 +1,5 @@
 import { T,rand } from './kit.mjs';
+import { maxSnowAmount,snowCount } from './snow-density.mjs';
 
 export function winterSky(){
   const sky=document.createElement('canvas');
@@ -43,7 +44,8 @@ export function foregroundSnow(container){
   const {canvas,ctx}=makeLayer(container,'foreground-snow');
   const crisp=snowSprite(.94,false),soft=snowSprite(.96,true);
   const r=rand(519);
-  const flakes=Array.from({length:304},()=>{
+  const baseCount=304;
+  const flakes=Array.from({length:snowCount(baseCount,maxSnowAmount)},()=>{
     const depth=r()**1.75;
     return {
       u:r(),v:r(),depth,phase:r()*Math.PI*2,
@@ -56,7 +58,7 @@ export function foregroundSnow(container){
     };
   });
   let previous=-Infinity;
-  return (time,enabled,daylight)=>{
+  return (time,enabled,daylight,amount)=>{
     if(canvas.hidden===enabled)canvas.hidden=!enabled;
     if(!enabled||time-previous<30)return;
     const width=container.clientWidth,height=container.clientHeight;
@@ -64,7 +66,7 @@ export function foregroundSnow(container){
     resizeLayer({canvas,ctx},width,height);
     const seconds=time*.001;
     const wind=gust(seconds);
-    const count=Math.min(flakes.length,Math.max(116,Math.round(Math.sqrt(width*height)*.30)));
+    const count=snowCount(Math.min(baseCount,Math.max(116,Math.round(Math.sqrt(width*height)*.30))),amount);
     const daylightGain=daylight?.83:1;
     for(let i=0;i<count;i++){
       const flake=flakes[i];
@@ -87,7 +89,8 @@ export function enclosedSnow(container, {radius,centerY,modelScale}){
   const front=makeLayer(container,'globe-snow');
   const crisp=snowSprite(.95,false),soft=snowSprite(.96,true);
   const r=rand(6291);
-  const particles=Array.from({length:396},()=>{
+  const baseCount=396;
+  const particles=Array.from({length:snowCount(baseCount,maxSnowAmount)},()=>{
     const a=r()*Math.PI*2,range=Math.sqrt(r())*(radius-1.28);
     const x=Math.cos(a)*range,z=Math.sin(a)*range;
     const vertical=Math.sqrt((radius-1.05)**2-range**2);
@@ -103,7 +106,7 @@ export function enclosedSnow(container, {radius,centerY,modelScale}){
   const positions=new Float32Array(particles.length*4);
   let previous=-Infinity;
   let showing=false;
-  return (time,enabled,camera,inside,daylight,gridCameras)=>{
+  return (time,enabled,camera,inside,daylight,gridCameras,amount)=>{
     if(showing!==enabled){
       rear.canvas.hidden=front.canvas.hidden=!enabled;
       showing=enabled;
@@ -115,7 +118,8 @@ export function enclosedSnow(container, {radius,centerY,modelScale}){
     resizeLayer(rear,width,height);
     resizeLayer(front,width,height);
     const seconds=time*.001,wind=gust(seconds);
-    for(let i=0;i<particles.length;i++){
+    const count=snowCount(baseCount,amount);
+    for(let i=0;i<count;i++){
       const flake=particles[i],base=i*4;
       const span=flake.top-flake.bottom;
       const progress=(flake.delay+seconds*flake.speed/span)%1;
@@ -148,7 +152,7 @@ export function enclosedSnow(container, {radius,centerY,modelScale}){
         layer.ctx.rect(left,top,width,height);
         layer.ctx.clip();
       }
-      for(let i=0;i<particles.length;i++){
+      for(let i=0;i<count;i++){
         const base=i*4;
         const opacity=positions[base+3]*opacityGain;
         if(opacity<.018)continue;

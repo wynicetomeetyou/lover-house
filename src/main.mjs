@@ -15,6 +15,8 @@ import { cameraAngle, joinCameras } from './camera-join.mjs';
 import { houseGrowth } from './growth.mjs';
 import { chimneySmoke } from './chimney-smoke.mjs';
 import { createHouseTour } from './tour.mjs';
+import { defaultSnowAmount,maxSnowAmount } from './snow-density.mjs';
+import { backgroundMusic } from './background-music.mjs';
 
 const el=id=>document.getElementById(id);
 const canvas=el('canvas'),stage=el('stage'), stageStatus=el('stageStatus');
@@ -22,7 +24,11 @@ const options=new URLSearchParams(location.search);
 const capture=options.get('capture');
 const selected=Math.max(0,cameras.findIndex(c=>c.key===capture));
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
-let active=selected, grid=capture==='all', focus=null, snow=!reducedMotion.matches;
+let active=selected, grid=capture==='all', focus=null;
+let snowAmount=reducedMotion.matches?0:defaultSnowAmount, preferredSnowAmount=defaultSnowAmount;
+const snowSlider=el('snowAmount'),snowSwitch=el('snowSwitch'),snowValue=el('snowValue');
+snowSlider.max=String(maxSnowAmount);
+const startMusic=capture?null:backgroundMusic(el('backgroundMusic'),el('musicSwitch'));
 let daylight=options.get('time')==='day';
 let globeMode=options.get('globe')==='inside'?'inside':options.get('globe')==='outside'?'outside':'off';
 if(capture)document.body.dataset.capture='true';
@@ -36,14 +42,14 @@ for(let i=0;i<cameras.length;i++){
   const data=cameras[i];
   const slot=document.createElement('div');slot.className='view';slot.dataset.key=data.key;el('views').append(slot);stateSlots.push(slot);
   const tab=document.createElement('button');tab.className='tab';tab.type='button';
-  tab.innerHTML='<span class="num">0'+(i+1)+'</span><span>'+data.label+'</span>';el('tabs').append(tab);tabButtons.push(tab);
+  tab.textContent=data.label;el('tabs').append(tab);tabButtons.push(tab);
   tab.addEventListener('click',()=>selectView(i));
-  const label=document.createElement('div');label.className='view-label';label.innerHTML='<em>0'+(i+1)+'</em><span>'+data.label+'</span>';overlay.append(label);
+  const label=document.createElement('div');label.className='view-label';label.textContent=data.label;overlay.append(label);
 }
 for(const r of roomIndex){
   const button=document.createElement('button');button.type='button';button.className='room';
   button.style.setProperty('--room',r.color);
-  button.innerHTML='<span class="dot"></span><span><strong>'+r.name+'</strong><small>'+r.level+' · '+r.note+'</small></span>';
+  button.innerHTML='<span class="dot" aria-hidden="true"></span><span>'+r.name+'</span>';
   el('roomIndex').append(button);roomButtons.push(button);
   button.addEventListener('click',()=>selectRoom(r));
 }
@@ -135,10 +141,23 @@ function setEnclosure(){
   flakes.material.uniforms.compact.value=Number(globeMode!=='off');
 }
 const ready=(s)=>{document.documentElement.dataset.viewer=s;};
+function setSnowAmount(value){
+  snowAmount=value;
+  if(value>0)preferredSnowAmount=value;
+  snowSlider.value=String(value);
+  snowValue.textContent=value+'%';
+  snowSwitch.setAttribute('aria-pressed',String(value>0));
+  snowSwitch.setAttribute('aria-label',value?'关闭落雪':'开启落雪');
+  dirty=true;
+}
+setSnowAmount(snowAmount);
+
 function sync(){
   stage.dataset.tour=tour?(tour.paused?'paused':'playing'):'idle';
-  el('tourSwitch').lastElementChild.textContent=tour?'退出导览':'自动导览';
+  el('tourSwitch').lastElementChild.textContent=tour?'退出':'导览';
   el('tourSwitch').setAttribute('aria-pressed',String(!!tour));
+  el('tourSwitch').setAttribute('aria-label',tour?'退出导览':'自动导览');
+  el('tourSwitch').title=tour?'退出导览 · T':'自动导览 · T';
   el('tourPause').hidden=!tour;
   el('tourPause').textContent=tour?.paused?'继续':'暂停';
   stage.dataset.mode=grid?'grid':'single';
@@ -161,15 +180,9 @@ function sync(){
   roomButtons.forEach((b,i)=>b.setAttribute('aria-pressed',String(!grid&&focus===roomIndex[i])));
   el('gridSwitch').setAttribute('aria-pressed',String(grid));
   el('gridSwitch').lastElementChild.textContent=grid?'返回单视图':'四视图同屏';
-  el('snowSwitch').setAttribute('aria-pressed',String(snow));
-  el('snowSwitch').setAttribute('aria-label',snow?'关闭落雪':'开启落雪');
   const section=tour?tour.frame.title:walking?'步行漫游':grid?'四视图同屏':focus?focus.level+' · '+focus.name:cameras[active].label;
   const view=globeMode==='inside'?'球内':globeMode==='outside'?'球外':'';
   el('caption').textContent=view?[view,section].join(' · '):section;
-  el('hint').textContent=tour?'空格暂停或继续 · 拖动或滚轮接管镜头':walking?'WASD 移动 · 1–4 选楼层 · 按住 = / − 升降视角':grid?'选择上方视角 · 空格播放生长动画':
-    globeMode==='outside'?'左键旋转 · 右键平移 · 滚轮或双指放大进入球内':
-    globeMode==='inside'?'右键平移 · 按住 = / − 升降视角 · Enter 步行':
-    '拖动旋转 · 滚轮或双指缩放 · 空格播放生长动画';
   el('reset').disabled=grid;
   if(controls){
     controls.enabled=!grid&&!walking&&!transfer&&!tour;
@@ -585,7 +598,8 @@ function toggleDaylight(){
 }
 el('daySwitch').addEventListener('click',toggleDaylight);
 el('gridSwitch').addEventListener('click',()=>{stopTour(false);stopWalking();grid=!grid;focus=null;sync();resize();if(!grid)reset();dirty=true;});
-el('snowSwitch').addEventListener('click',()=>{snow=!snow;sync();dirty=true;});
+snowSlider.addEventListener('input',()=>setSnowAmount(snowSlider.valueAsNumber));
+snowSwitch.addEventListener('click',()=>setSnowAmount(snowAmount?0:preferredSnowAmount));
 el('reset').addEventListener('click',()=>selectView(active));
 canvas.addEventListener('dblclick',()=>{if(!grid&&!walking&&!transfer)selectView(active);});
 canvas.addEventListener('pointerdown',()=>stopTour(),true);
@@ -599,7 +613,15 @@ sync();
 
 const viewer=el('viewer');
 const fullscreenButton=el('fullscreen');
-const pageChrome=document.querySelectorAll('.mast,.heading,.index,.wrap > footer');
+const scenePanel=el('scenePanel'), settingsButton=el('settingsSwitch');
+function setSettingsOpen(open){
+  scenePanel.hidden=!open;
+  settingsButton.setAttribute('aria-expanded',String(open));
+}
+settingsButton.addEventListener('click',()=>setSettingsOpen(scenePanel.hidden));
+document.addEventListener('pointerdown',event=>{
+  if(!scenePanel.hidden&&!scenePanel.contains(event.target)&&!settingsButton.contains(event.target))setSettingsOpen(false);
+},true);
 
 function sceneShortcut(event){
   if(!cam||capture||grid||transfer||event.altKey||event.ctrlKey||event.metaKey)return;
@@ -643,7 +665,8 @@ function syncFullscreen(){
   const wasExpanded=viewer.dataset.expanded==='true';
   const expanded=document.fullscreenElement===viewer||viewer.classList.contains('viewport-fullscreen');
   viewer.dataset.expanded=String(expanded);
-  for(const element of pageChrome)element.inert=expanded;
+  if(expanded!==wasExpanded)dirty=true;
+  if(expanded)setSettingsOpen(false);
   if(wasExpanded&&!expanded)stopTour();
   if(expanded||wasExpanded)canvas.focus({preventScroll:true});
 }
@@ -673,6 +696,15 @@ viewer.addEventListener('focusout',event=>{
 });
 document.addEventListener('keydown',event=>{
   const plain=!event.altKey&&!event.ctrlKey&&!event.metaKey&&!event.shiftKey;
+  if(event.key==='Escape'&&!scenePanel.hidden){
+    setSettingsOpen(false);
+    settingsButton.focus({preventScroll:true});
+    return;
+  }
+  if(plain&&event.code==='KeyM'&&!event.repeat&&event.target===canvas&&!capture){
+    el('musicSwitch').click();
+    return;
+  }
   if(plain&&event.code==='KeyT'&&!event.repeat&&event.target===canvas){
     event.preventDefault();
     if(tour)stopTour();else startTour();
@@ -716,7 +748,7 @@ syncFullscreen();
 function fallback(){
   ready('fallback');
   stageStatus.innerHTML='<div>这个浏览器暂时无法显示实时 3D。<br><a href="previews/four-views.jpg">打开静态四视图</a></div>';
-  for(const b of [...tabButtons,...roomButtons,el('gridSwitch'),el('snowSwitch'),el('reset'),el('daySwitch'),el('globeSwitch'),el('insideSwitch'),el('walkSwitch'),el('tourSwitch'),el('tourPause'),fullscreenButton])b.disabled=true;
+  for(const b of [...tabButtons,...roomButtons,el('gridSwitch'),snowSwitch,snowSlider,el('reset'),el('daySwitch'),el('globeSwitch'),el('insideSwitch'),el('walkSwitch'),el('tourSwitch'),el('tourPause'),settingsButton,fullscreenButton])b.disabled=true;
 }
 function resize(){
   if(!renderer)return;
@@ -749,8 +781,8 @@ function draw(time){
     const outside=globeMode==='outside';
     globe.entrance(Number(outside),Number(outside));
   }
-  flakes.visible=capture ? globeMode!=='inside' : snow&&(walking||!!transfer||(tour&&tour.frame.kind!=='orbit'));
-  flakes.userData.setWindowSnow(onFoot&&daylight);
+  flakes.visible=capture ? globeMode!=='inside' : snowAmount>0&&(walking||!!transfer||(tour&&tour.frame.kind!=='orbit'));
+  flakes.userData.setSnowAmount(capture?100:snowAmount,onFoot&&daylight);
   flakes.material.uniforms.time.value=time;
   const ambientTime=reducedMotion.matches?7.4:time;
   const light=tour?.frame.day??daylight;
@@ -834,7 +866,7 @@ function animate(time){
     dirty=true;
   }
   const inTourScene=tour&&tour.frame.kind!=='orbit';
-  const geometrySnow=!capture&&snow&&(walking||!!transfer||inTourScene);
+  const geometrySnow=!capture&&snowAmount>0&&(walking||!!transfer||inTourScene);
   const movingAmbient=!capture&&!reducedMotion.matches&&
     (smokeOnScreen||fishViewSize>0||(globeLand?.visible&&lettering.isOnScreen()));
   const ambientInterval=grid?150:fishViewSize>=125?34:82;
@@ -844,8 +876,8 @@ function animate(time){
     draw(capture?7.4:time*.001);
     lastDrawFrame=time;
   }
-  animateSnow?.(time,snow&&globeMode==='off',daylight);
-  animateGlobeSnow?.(time,snow&&globeMode!=='off'&&!walking&&!transfer&&!inTourScene,canApproach()?globeCamera:cam,globeMode==='inside',daylight,grid?ortho:null);
+  animateSnow?.(time,snowAmount>0&&globeMode==='off',daylight,snowAmount);
+  animateGlobeSnow?.(time,snowAmount>0&&globeMode!=='off'&&!walking&&!transfer&&!inTourScene,canApproach()?globeCamera:cam,globeMode==='inside',daylight,grid?ortho:null,snowAmount);
 }
 function start(){
   try{
@@ -908,4 +940,5 @@ function start(){
 }
 requestAnimationFrame(()=>requestAnimationFrame(()=>{
   try{start();}catch(e){console.error(e);fallback();}
+  startMusic?.();
 }));
